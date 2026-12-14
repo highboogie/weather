@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0d4fa8">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>삼전동 날씨</title>
+<meta name="claude:search" content="서울 송파구 삼전동을 기본으로 현재 날씨, 24시간 강수 예보, 7일 주간 날씨, 미세먼지·초미세먼지 상태와 예보를 보여주는 날씨 앱입니다. 원하는 도시를 검색해 추가하고 탭으로 바꿔 볼 수 있습니다. 파란 하늘색 상단 띠와 카드형 목록으로 된 모바일 날씨 앱 형태입니다.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#eef3f9,#0a1424);--card:light-dark(#fff,#13213a);--ink:light-dark(#10213a,#e8eef8);--mute:light-dark(#5b6b82,#9db0cc);--line:light-dark(#dde5f0,#22365a);--sky:#0d4fa8;--sky2:light-dark(#dbe9fb,#16305a);--sun:#ffb300;--rain:#2f80ed}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Noto Sans KR",system-ui,-apple-system,sans-serif;overflow-x:clip;padding-bottom:env(safe-area-inset-bottom)}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+.scroll{overflow-x:auto}
+.wrap{max-width:760px;margin:0 auto;padding:0 16px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:var(--sky);color:#fff;padding:14px 0 26px}
+.top{display:flex;align-items:center;gap:8px}
+.top h1{font-size:15px;font-weight:500;margin:0;opacity:.85;flex:1}
+.ib{background:rgba(255,255,255,.16);border:0;border-radius:12px;min-width:44px;height:44px;padding:0 12px;color:#fff;font-size:14px}
+.chips{display:flex;gap:8px;padding:12px 0 4px;scroll-snap-type:x mandatory}
+.chip{flex:none;display:flex;align-items:center;border-radius:22px;background:rgba(255,255,255,.14);scroll-snap-align:start}
+.chip button{background:none;border:0;color:#fff;height:44px;padding:0 14px;font-size:15px;white-space:nowrap}
+.chip.on{background:#fff}.chip.on button{color:var(--sky);font-weight:700}
+.chip .x{padding:0 12px 0 0;font-size:18px;opacity:.7}
+.chip.add button{font-weight:500}
+.now{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;margin-top:14px}
+.place{font-size:22px;font-weight:700;margin:0}
+.place small{display:block;font-size:13px;font-weight:400;opacity:.8}
+.temp{font-size:84px;font-weight:300;line-height:1;letter-spacing:-3px;margin:10px 0 4px}
+.cond{font-size:19px;font-weight:500}
+.meta{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:14px;opacity:.9;margin-top:8px}
+.big svg{width:clamp(110px,30vw,170px);height:auto}
+.rainline{margin-top:16px;background:rgba(255,255,255,.14);border-radius:14px;padding:12px 14px;font-size:15px}
+</style>
+<header>
+  <div class="wrap">
+    <div class="top"><h1>내 날씨</h1><button class="ib" id="refresh" aria-label="새로고침">새로고침</button></div>
+    <div class="chips scroll" id="chips"></div>
+    <div id="hero"><div class="now"><div><p class="place">불러오는 중…</p></div></div></div>
+  </div>
+</header>
+
+<style>
+main{padding:16px 0 40px}
+.card{background:var(--card);border-radius:18px;padding:16px;margin-bottom:14px;border:1px solid var(--line)}
+h2{font-size:17px;margin:0 0 12px;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+h2 span{font-size:13px;font-weight:400;color:var(--mute)}
+.dust{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.dbox{border-radius:14px;padding:14px;color:#fff}
+.dbox .k{font-size:14px;opacity:.9}
+.dbox .g{font-size:28px;font-weight:700;line-height:1.2;margin:4px 0}
+.dbox .v{font-size:14px;opacity:.9}
+.hours{display:flex;gap:4px;padding-bottom:6px}
+.h{flex:none;width:58px;text-align:center;font-size:13px;display:flex;flex-direction:column;align-items:center;gap:2px}
+.h .t{color:var(--mute)}
+.h .tp{font-weight:700;font-size:15px}
+.h .pb{height:48px;width:14px;background:var(--sky2);border-radius:7px;display:flex;align-items:flex-end;overflow:hidden}
+.h .pb i{display:block;width:100%;background:var(--rain);border-radius:7px}
+.h .pp{color:var(--rain);font-weight:500}
+.h .mm{color:var(--mute);font-size:12px;min-height:18px}
+.day{display:grid;grid-template-columns:3.4em 34px 4.6em minmax(0,1fr) 2.6em 2.6em;align-items:center;gap:8px;padding:9px 0;border-top:1px solid var(--line);font-size:15px}
+.day:first-of-type{border-top:0}
+.day .d b{display:block}.day .d small{color:var(--mute);font-size:12px}
+.day .rp{color:var(--rain);font-size:13px;line-height:1.25}
+.day .rp small{display:block;color:var(--mute)}
+.rng{height:6px;border-radius:3px;background:var(--sky2);position:relative}
+.rng i{position:absolute;top:0;bottom:0;border-radius:3px;background:linear-gradient(90deg,#4fa3ff,#ffb300)}
+.lo{color:var(--mute);text-align:end}.hi{font-weight:700;text-align:end}
+.af{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px}
+.ad{border:1px solid var(--line);border-radius:14px;padding:10px 12px;font-size:14px}
+.ad b{display:block;margin-bottom:6px}
+.ad .row{display:flex;justify-content:space-between;gap:6px;align-items:center;margin-top:3px}
+.tag{border-radius:8px;padding:1px 8px;color:#fff;font-size:13px;font-weight:500}
+.note{font-size:13px;color:var(--mute);margin:8px 0 0}
+.err{text-align:center;padding:30px 16px}
+.err button,.btn{background:var(--sky);color:#fff;border:0;border-radius:12px;height:44px;padding:0 18px;margin-top:10px}
+@media(max-width:420px){.day{grid-template-columns:3.2em 30px 3.8em minmax(0,1fr) 2.4em 2.4em;gap:6px;font-size:14px}}
+</style>
+<main>
+  <div class="wrap" id="body"></div>
+</main>
+
+<style>
+.sheet{position:fixed;inset:0;background:rgba(5,15,35,.5);display:none;align-items:flex-start;justify-content:center;padding:max(40px,env(safe-area-inset-top)) 12px 12px;z-index:9}
+.sheet.open{display:flex}
+.panel{background:var(--card);color:var(--ink);border-radius:18px;width:100%;max-width:520px;padding:16px;max-height:80vh;overflow:auto}
+.panel form{display:flex;gap:8px}
+.panel input{flex:1;height:46px;border-radius:12px;border:1px solid var(--line);background:var(--bg);padding:0 12px;font-size:16px}
+.res{list-style:none;margin:12px 0 0;padding:0}
+.res button{width:100%;text-align:start;background:none;border:0;border-top:1px solid var(--line);padding:12px 4px;min-height:44px}
+.res small{color:var(--mute);display:block;font-size:13px}
+.close{background:none;border:0;color:var(--mute);height:44px;padding:0 6px}
+</style>
+<div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle">
+  <div class="panel">
+    <h2 id="sheetTitle">도시 추가 <button class="close" id="close">닫기</button></h2>
+    <form id="sform"><input id="q" placeholder="예: 부산, 제주, Tokyo, London" autocomplete="off" aria-label="도시 이름"><button class="btn" style="margin:0">검색</button></form>
+    <p class="note">한글이나 영어 도시 이름으로 검색하세요. 결과를 누르면 목록에 추가됩니다.</p>
+    <ul class="res" id="res"></ul>
+  </div>
+</div>
+
+<script>
+{
+const HOME={id:'home',name:'송파구 삼전동',sub:'서울특별시',lat:37.5047,lon:127.0876};
+const KEY='wx.cities';
+let cities=[];try{cities=JSON.parse(localStorage.getItem(KEY))||[]}catch(e){}
+let cur='home';try{cur=localStorage.getItem('wx.cur')||'home'}catch(e){}
+const cache={};
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const all=()=>[HOME,...cities];
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(cities));localStorage.setItem('wx.cur',cur)}catch(e){}};
+
+const WC={0:'맑음',1:'대체로 맑음',2:'구름 조금',3:'흐림',45:'안개',48:'안개',51:'약한 이슬비',53:'이슬비',55:'강한 이슬비',56:'어는 이슬비',57:'어는 이슬비',61:'약한 비',63:'비',65:'강한 비',66:'어는 비',67:'어는 비',71:'약한 눈',73:'눈',75:'많은 눈',77:'싸락눈',80:'약한 소나기',81:'소나기',82:'강한 소나기',85:'눈 소나기',86:'강한 눈 소나기',95:'뇌우',96:'우박 동반 뇌우',99:'우박 동반 뇌우'};
+const kind=c=>c<=1?'sun':c==2?'part':c==3?'cloud':c<50?'fog':(c>=71&&c<=77)||c==85||c==86?'snow':c>=95?'storm':'rain';
+const CL='<path d="M20 44h26a10 10 0 0 0 0-20 14 14 0 0 0-27-3A11 11 0 0 0 20 44z" fill="#cfd9e6" stroke="#9fb0c6" stroke-width="1.5"/>';
+function icon(c,night){
+  const k=kind(c);
+  const sun=night?'<path d="M38 10a14 14 0 1 0 14 18A12 12 0 0 1 38 10z" fill="#ffd66b"/>':'<g stroke="#ffb300" stroke-width="3" stroke-linecap="round">'+[0,45,90,135,180,225,270,315].map(a=>{const r=a*Math.PI/180;return `<line x1="${32+15*Math.cos(r)}" y1="${26+15*Math.sin(r)}" x2="${32+20*Math.cos(r)}" y2="${26+20*Math.sin(r)}"/>`}).join('')+'</g><circle cx="32" cy="26" r="10" fill="#ffc93c"/>';
+  let s='';
+  if(k=='sun')s=night?'<g transform="translate(-6 6)">'+sun+'</g>':'<g transform="translate(0 6)">'+sun+'</g>';
+  else if(k=='part')s='<g transform="translate(-8 -4) scale(.85)">'+sun+'</g>'+CL;
+  else if(k=='cloud')s='<g transform="translate(0 2)">'+CL+'</g>';
+  else if(k=='fog')s=CL+'<g stroke="#9fb0c6" stroke-width="3" stroke-linecap="round"><line x1="14" y1="50" x2="50" y2="50"/><line x1="20" y1="56" x2="44" y2="56"/></g>';
+  else if(k=='rain')s=CL+'<g stroke="#2f80ed" stroke-width="3" stroke-linecap="round"><line x1="24" y1="49" x2="21" y2="57"/><line x1="33" y1="49" x2="30" y2="57"/><line x1="42" y1="49" x2="39" y2="57"/></g>';
+  else if(k=='snow')s=CL+'<g fill="#7fb6ff"><circle cx="23" cy="52" r="2.6"/><circle cx="32" cy="56" r="2.6"/><circle cx="41" cy="52" r="2.6"/></g>';
+  else s=CL+'<path d="M34 44l-7 10h6l-4 9 10-13h-6l4-6z" fill="#ffb300"/>';
+  return `<svg viewBox="0 0 64 64" width="34" height="34" aria-hidden="true">${s}</svg>`;
+}
+// 한국 환경부 기준 등급
+function grade(t,v){
+  if(v==null||isNaN(v))return['정보 없음','#8a97a8'];
+  const b=t=='pm10'?[30,80,150]:[15,35,75];
+  return v<=b[0]?['좋음','#1e88e5']:v<=b[1]?['보통','#2e9d58']:v<=b[2]?['나쁨','#f08c00']:['매우나쁨','#d63a3a'];
+}
+const DOW=['일','월','화','수','목','금','토'];
+function dlabel(s,i){const[y,m,d]=s.split('-').map(Number);const dt=new Date(y,m-1,d);return[i==0?'오늘':i==1?'내일':DOW[dt.getDay()]+'요일',`${m}/${d}`]}
+const hh=s=>{const h=+s.slice(11,13);return h==0?'0시':h<12?`오전 ${h}시`:h==12?'낮 12시':`오후 ${h-12}시`};
+const r0=v=>Math.round(v);
+
+async function getData(c){
+  const k=c.lat+','+c.lon,hit=cache[k];
+  if(hit&&Date.now()-hit.t<10*60e3)return hit.d;
+  const tz=c.id=='home'?'Asia%2FSeoul':'auto';
+  const wu=`https://api.open-meteo.com/v1/forecast?latitude=${c.lat}&longitude=${c.lon}&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,is_day,precipitation&hourly=temperature_2m,precipitation_probability,precipitation,weather_code,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,sunrise,sunset&timezone=${tz}&forecast_days=7&wind_speed_unit=ms`;
+  const au=`https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${c.lat}&longitude=${c.lon}&current=pm10,pm2_5&hourly=pm10,pm2_5&timezone=${tz}&forecast_days=5`;
+  const [w,a]=await Promise.all([fetch(wu).then(r=>{if(!r.ok)throw 0;return r.json()}),fetch(au).then(r=>r.ok?r.json():null).catch(()=>null)]);
+  const d={w,a};cache[k]={t:Date.now(),d};return d;
+}
+
+function chips(){
+  $('chips').innerHTML=all().map(c=>`<div class="chip${c.id==cur?' on':''}"><button data-id="${esc(c.id)}">${esc(c.id=='home'?'삼전동':c.name)}</button>${c.id=='home'?'':`<button class="x" data-del="${esc(c.id)}" aria-label="${esc(c.name)} 삭제">×</button>`}</div>`).join('')+'<div class="chip add"><button id="addBtn">+ 도시 추가</button></div>';
+}
+
+async function show(){
+  chips();
+  const c=all().find(x=>x.id==cur)||HOME;cur=c.id;
+  $('body').innerHTML='<div class="card" style="text-align:center;color:var(--mute)">날씨 정보를 불러오는 중…</div>';
+  let d;
+  try{d=await getData(c)}catch(e){
+    $('hero').innerHTML=`<div class="now"><div><p class="place">${esc(c.name)}<small>${esc(c.sub)}</small></p></div></div>`;
+    $('body').innerHTML='<div class="card err">날씨를 불러오지 못했어요.<br>인터넷 연결을 확인해 주세요.<br><button id="retry">다시 시도</button></div>';
+    $('retry').onclick=show;return;
+  }
+  if(c.id!=cur)return;
+  const {w,a}=d,cu=w.current,dy=w.daily,H=w.hourly;
+  // 24시간
+  const start=Math.max(0,H.time.findIndex(t=>t>=cu.time.slice(0,13)+':00'));
+  const idx=[...Array(24).keys()].map(i=>start+i).filter(i=>i<H.time.length);
+  const wet=idx.find(i=>(H.precipitation_probability[i]??0)>=50||(H.precipitation[i]??0)>=0.5);
+  const rainMsg=wet==null?'앞으로 24시간 동안 비·눈 소식이 없어요.':`${wet==start?'지금':hh(H.time[wet])+(H.time[wet].slice(0,10)!=cu.time.slice(0,10)?'(내일)':'')}부터 ${kind(H.weather_code[wet])=='snow'?'눈':'비'} 소식이 있어요 · 강수확률 ${H.precipitation_probability[wet]??'-'}%`;
+  $('hero').innerHTML=`<div class="now"><div>
+    <p class="place">${esc(c.name)}<small>${esc(c.sub)}</small></p>
+    <div class="temp">${r0(cu.temperature_2m)}°</div>
+    <div class="cond">${WC[cu.weather_code]||''} · 최고 ${r0(dy.temperature_2m_max[0])}° 최저 ${r0(dy.temperature_2m_min[0])}°</div>
+    <div class="meta"><span>체감 ${r0(cu.apparent_temperature)}°</span><span>습도 ${cu.relative_humidity_2m}%</span><span>바람 ${cu.wind_speed_10m.toFixed(1)}m/s</span><span>일출 ${dy.sunrise[0].slice(11)} · 일몰 ${dy.sunset[0].slice(11)}</span></div>
+  </div><div class="big">${icon(cu.weather_code,!cu.is_day).replace('width="34" height="34"','')}</div></div>
+  <div class="rainline">${rainMsg}</div>`;
+
+  // 미세먼지
+  let dust='<div class="card"><h2>미세먼지</h2><p class="note">미세먼지 정보를 불러오지 못했어요.</p></div>',af='';
+  if(a){
+    const p10=a.current?.pm10,p25=a.current?.pm2_5,g1=grade('pm10',p10),g2=grade('pm25',p25);
+    dust=`<div class="card"><h2>지금 미세먼지 <span>${a.current.time.slice(11)} 기준</span></h2><div class="dust">
+      <div class="dbox" style="background:${g1[1]}"><div class="k">미세먼지 PM10</div><div class="g">${g1[0]}</div><div class="v">${p10==null?'-':r0(p10)} ㎍/㎥</div></div>
+      <div class="dbox" style="background:${g2[1]}"><div class="k">초미세먼지 PM2.5</div><div class="g">${g2[0]}</div><div class="v">${p25==null?'-':r0(p25)} ㎍/㎥</div></div>
+    </div></div>`;
+    const by={};a.hourly.time.forEach((t,i)=>{const k=t.slice(0,10);(by[k]||(by[k]={a:[],b:[]}));if(a.hourly.pm10[i]!=null)by[k].a.push(a.hourly.pm10[i]);if(a.hourly.pm2_5[i]!=null)by[k].b.push(a.hourly.pm2_5[i])});
+    const avg=x=>x.length?x.reduce((s,v)=>s+v,0)/x.length:null;
+    af=`<div class="card"><h2>미세먼지 예보 <span>하루 평균</span></h2><div class="af">${Object.keys(by).slice(0,5).map((k,i)=>{const v1=avg(by[k].a),v2=avg(by[k].b),x=grade('pm10',v1),y=grade('pm25',v2),[l,md]=dlabel(k,i);return `<div class="ad"><b>${l} <small style="color:var(--mute);font-weight:400">${md}</small></b><div class="row">미세 <span class="tag" style="background:${x[1]}">${x[0]}</span></div><div class="row">초미세 <span class="tag" style="background:${y[1]}">${y[0]}</span></div></div>`}).join('')}</div>
+    <p class="note">등급: 환경부 기준(PM10 좋음 0–30 · 보통 31–80 · 나쁨 81–150 · 매우나쁨 151+ / PM2.5 좋음 0–15 · 보통 16–35 · 나쁨 36–75 · 매우나쁨 76+). 위성·모델 기반 추정치라 에어코리아 측정소 값과 다를 수 있어요.</p></div>`;
+  }
+  const hours=`<div class="card"><h2>24시간 강수 예보 <span>막대 = 강수확률</span></h2><div class="hours scroll">${idx.map(i=>{const p=H.precipitation_probability[i]??0,mm=H.precipitation[i]??0;return `<div class="h"><span class="t">${i==start?'지금':(+H.time[i].slice(11,13))+'시'}</span>${icon(H.weather_code[i],!H.is_day[i])}<span class="tp">${r0(H.temperature_2m[i])}°</span><span class="pb"><i style="height:${p}%"></i></span><span class="pp">${p}%</span><span class="mm">${mm>0?mm.toFixed(1)+'mm':''}</span></div>`}).join('')}</div></div>`;
+  const lo=Math.min(...dy.temperature_2m_min),hi=Math.max(...dy.temperature_2m_max),sp=Math.max(1,hi-lo);
+  const week=`<div class="card"><h2>주간 날씨 <span>7일</span></h2>${dy.time.map((t,i)=>{const[l,md]=dlabel(t,i),mn=dy.temperature_2m_min[i],mx=dy.temperature_2m_max[i],pr=dy.precipitation_probability_max[i],sm=dy.precipitation_sum[i];return `<div class="day"><span class="d"><b>${l}</b><small>${md}</small></span>${icon(dy.weather_code[i])}<span class="rp">${pr==null?'':pr+'%'}<small>${sm>0?sm.toFixed(1)+'mm':WC[dy.weather_code[i]]||''}</small></span><span class="rng"><i style="left:${(mn-lo)/sp*100}%;width:${Math.max(4,(mx-mn)/sp*100)}%"></i></span><span class="lo">${r0(mn)}°</span><span class="hi">${r0(mx)}°</span></div>`}).join('')}</div>`;
+  $('body').innerHTML=dust+hours+week+af+
+   `<p class="note" style="text-align:center">날씨·대기질 데이터: <a href="https://open-meteo.com/" style="color:inherit">Open-Meteo</a> · 10분마다 새로 받아와요 · 마지막 갱신 ${new Date(cache[c.lat+','+c.lon].t).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'})}</p>`;
+}
+
+
+$('chips').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.id=='addBtn'){openSheet();return}
+  if(b.dataset.del){cities=cities.filter(c=>c.id!=b.dataset.del);if(cur==b.dataset.del)cur='home';save();show();return}
+  if(b.dataset.id){cur=b.dataset.id;save();show()}
+});
+$('refresh').onclick=()=>{for(const k in cache)delete cache[k];show()};
+
+function openSheet(){$('sheet').classList.add('open');$('res').innerHTML='';$('q').value='';setTimeout(()=>$('q').focus(),50)}
+function closeSheet(){$('sheet').classList.remove('open')}
+$('close').onclick=closeSheet;
+$('sheet').addEventListener('click',e=>{if(e.target.id=='sheet')closeSheet()});
+document.addEventListener('keydown',e=>{if(e.key=='Escape')closeSheet()});
+let found=[];
+$('sform').addEventListener('submit',async e=>{
+  e.preventDefault();const q=$('q').value.trim();if(!q)return;
+  $('res').innerHTML='<li class="note">검색 중…</li>';
+  try{
+    const r=await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=10&language=ko&format=json`).then(r=>r.json());
+    found=r.results||[];
+    $('res').innerHTML=found.length?found.map((x,i)=>`<li><button data-i="${i}">${esc(x.name)}<small>${esc([x.admin2,x.admin1,x.country].filter(Boolean).join(', '))}</small></button></li>`).join(''):'<li class="note">검색 결과가 없어요. 다른 이름(영어 등)으로 찾아보세요.</li>';
+  }catch(err){$('res').innerHTML='<li class="note">검색하지 못했어요. 인터넷 연결을 확인해 주세요.</li>'}
+});
+$('res').addEventListener('click',e=>{
+  const b=e.target.closest('button[data-i]');if(!b)return;const x=found[+b.dataset.i];
+  const id='c'+x.id;
+  if(!cities.some(c=>c.id==id))cities.push({id,name:x.name,sub:[x.admin1,x.country].filter(Boolean).join(', '),lat:+x.latitude.toFixed(4),lon:+x.longitude.toFixed(4)});
+  cur=id;save();closeSheet();show();
+});
+show();
+setInterval(()=>{if(document.visibilityState=='visible'){const c=all().find(x=>x.id==cur);if(c){delete cache[c.lat+','+c.lon];show()}}},30*60e3);
+}
+</script>
+</body>
