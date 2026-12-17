@@ -87,6 +87,7 @@ h2 span{font-size:13px;font-weight:400;color:var(--mute)}
 .ad b{display:block;margin-bottom:6px}
 .ad .row{display:flex;justify-content:space-between;gap:6px;align-items:center;margin-top:3px}
 .tag{border-radius:8px;padding:1px 8px;color:#fff;font-size:13px;font-weight:500}
+.off{background:#fff4d6;color:#5a4300;border-color:#f0d58a;font-size:15px}
 .note{font-size:13px;color:var(--mute);margin:8px 0 0}
 .err{text-align:center;padding:30px 16px}
 .err button,.btn{background:var(--sky);color:#fff;border:0;border-radius:12px;height:44px;padding:0 18px;margin-top:10px}
@@ -157,12 +158,18 @@ const r0=v=>Math.round(v);
 
 async function getData(c){
   const k=c.lat+','+c.lon,hit=cache[k];
-  if(hit&&Date.now()-hit.t<10*60e3)return hit.d;
+  if(hit&&Date.now()-hit.t<10*60e3)return hit;
+  const SK='wx.d.'+k;let old=null;try{old=JSON.parse(localStorage.getItem(SK))}catch(e){}
+  const go=u=>fetch(u,typeof AbortSignal!='undefined'&&AbortSignal.timeout?{signal:AbortSignal.timeout(10000)}:{});
   const tz=c.id=='home'?'Asia%2FSeoul':'auto';
-  const wu=`https://api.open-meteo.com/v1/forecast?latitude=${c.lat}&longitude=${c.lon}&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,is_day,precipitation&hourly=temperature_2m,precipitation_probability,precipitation,weather_code,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,sunrise,sunset&timezone=${tz}&forecast_days=7&wind_speed_unit=ms`;
+  const wu=`https://api.open-meteo.com/v1/forecast?latitude=${c.lat}&longitude=${c.lon}&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,is_day,precipitation&hourly=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,precipitation_probability,precipitation,weather_code,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,sunrise,sunset&timezone=${tz}&forecast_days=7&wind_speed_unit=ms`;
   const au=`https://air-quality-api.open-meteo.com/v1/air-quality?latitude=${c.lat}&longitude=${c.lon}&current=pm10,pm2_5&hourly=pm10,pm2_5&timezone=${tz}&forecast_days=5`;
-  const [w,a]=await Promise.all([fetch(wu).then(r=>{if(!r.ok)throw 0;return r.json()}),fetch(au).then(r=>r.ok?r.json():null).catch(()=>null)]);
-  const d={w,a};cache[k]={t:Date.now(),d};return d;
+  try{
+    const [w,a]=await Promise.all([go(wu).then(r=>{if(!r.ok)throw 0;return r.json()}),go(au).then(r=>r.ok?r.json():null).catch(()=>null)]);
+    const rec={t:Date.now(),d:{w,a:a||old?.d?.a||null}};cache[k]=rec;
+    try{localStorage.setItem(SK,JSON.stringify(rec))}catch(e){}
+    return rec;
+  }catch(e){if(old){old.off=true;return old}throw e}
 }
 
 function chips(){
@@ -176,13 +183,22 @@ async function show(){
   let d;
   try{d=await getData(c)}catch(e){
     $('hero').innerHTML=`<div class="now"><div><p class="place">${esc(c.name)}<small>${esc(c.sub)}</small></p></div></div>`;
-    $('body').innerHTML='<div class="card err">날씨를 불러오지 못했어요.<br>인터넷 연결을 확인해 주세요.<br><button id="retry">다시 시도</button></div>';
+    $('body').innerHTML='<div class="card err">날씨를 불러오지 못했어요.<br>인터넷에 연결된 상태에서 한 번 열어 두면, 다음부터는 오프라인에서도 저장된 정보를 볼 수 있어요.<br><button id="retry">다시 시도</button></div>';
     $('retry').onclick=show;return;
   }
   if(c.id!=cur)return;
-  const {w,a}=d,cu=w.current,dy=w.daily,H=w.hourly;
+  const {w}=d.d,H=w.hourly;let a=d.d.a,cu=w.current;
+  // 기기 시계 기준 '지금' (도시 현지 시각)
+  const nowS=new Date(Date.now()+(w.utc_offset_seconds||0)*1000).toISOString().slice(0,16),nowH=nowS.slice(0,13)+':00',today=nowS.slice(0,10);
+  if(d.off){
+    const i=H.time.indexOf(nowH);
+    if(i>=0)cu={...cu,time:nowS,temperature_2m:H.temperature_2m[i],apparent_temperature:H.apparent_temperature?.[i]??cu.apparent_temperature,relative_humidity_2m:H.relative_humidity_2m?.[i]??cu.relative_humidity_2m,wind_speed_10m:H.wind_speed_10m?.[i]??cu.wind_speed_10m,weather_code:H.weather_code[i],is_day:H.is_day[i]};
+    if(a){const j=a.hourly.time.indexOf(nowH);if(j>=0)a={...a,current:{time:nowS,pm10:a.hourly.pm10[j],pm2_5:a.hourly.pm2_5[j]}};}
+  }
+  let ds=w.daily.time.findIndex(t=>t>=today);if(ds<0)ds=w.daily.time.length-1;
+  const dy={};for(const k in w.daily)dy[k]=w.daily[k].slice(ds);
   // 24시간
-  const start=Math.max(0,H.time.findIndex(t=>t>=cu.time.slice(0,13)+':00'));
+  let start=H.time.findIndex(t=>t>=cu.time.slice(0,13)+':00');if(start<0)start=H.time.length;
   const idx=[...Array(24).keys()].map(i=>start+i).filter(i=>i<H.time.length);
   const wet=idx.find(i=>(H.precipitation_probability[i]??0)>=50||(H.precipitation[i]??0)>=0.5);
   const rainMsg=wet==null?'앞으로 24시간 동안 비·눈 소식이 없어요.':`${wet==start?'지금':hh(H.time[wet])+(H.time[wet].slice(0,10)!=cu.time.slice(0,10)?'(내일)':'')}부터 ${kind(H.weather_code[wet])=='snow'?'눈':'비'} 소식이 있어요 · 강수확률 ${H.precipitation_probability[wet]??'-'}%`;
@@ -202,7 +218,7 @@ async function show(){
       <div class="dbox" style="background:${g1[1]}"><div class="k">미세먼지 PM10</div><div class="g">${g1[0]}</div><div class="v">${p10==null?'-':r0(p10)} ㎍/㎥</div></div>
       <div class="dbox" style="background:${g2[1]}"><div class="k">초미세먼지 PM2.5</div><div class="g">${g2[0]}</div><div class="v">${p25==null?'-':r0(p25)} ㎍/㎥</div></div>
     </div></div>`;
-    const by={};a.hourly.time.forEach((t,i)=>{const k=t.slice(0,10);(by[k]||(by[k]={a:[],b:[]}));if(a.hourly.pm10[i]!=null)by[k].a.push(a.hourly.pm10[i]);if(a.hourly.pm2_5[i]!=null)by[k].b.push(a.hourly.pm2_5[i])});
+    const by={};a.hourly.time.forEach((t,i)=>{const k=t.slice(0,10);if(k<today)return;(by[k]||(by[k]={a:[],b:[]}));if(a.hourly.pm10[i]!=null)by[k].a.push(a.hourly.pm10[i]);if(a.hourly.pm2_5[i]!=null)by[k].b.push(a.hourly.pm2_5[i])});
     const avg=x=>x.length?x.reduce((s,v)=>s+v,0)/x.length:null;
     af=`<div class="card"><h2>미세먼지 예보 <span>하루 평균</span></h2><div class="af">${Object.keys(by).slice(0,5).map((k,i)=>{const v1=avg(by[k].a),v2=avg(by[k].b),x=grade('pm10',v1),y=grade('pm25',v2),[l,md]=dlabel(k,i);return `<div class="ad"><b>${l} <small style="color:var(--mute);font-weight:400">${md}</small></b><div class="row">미세 <span class="tag" style="background:${x[1]}">${x[0]}</span></div><div class="row">초미세 <span class="tag" style="background:${y[1]}">${y[0]}</span></div></div>`}).join('')}</div>
     <p class="note">등급: 환경부 기준(PM10 좋음 0–30 · 보통 31–80 · 나쁨 81–150 · 매우나쁨 151+ / PM2.5 좋음 0–15 · 보통 16–35 · 나쁨 36–75 · 매우나쁨 76+). 위성·모델 기반 추정치라 에어코리아 측정소 값과 다를 수 있어요.</p></div>`;
@@ -210,8 +226,10 @@ async function show(){
   const hours=`<div class="card"><h2>24시간 강수 예보 <span>막대 = 강수확률</span></h2><div class="hours scroll">${idx.map(i=>{const p=H.precipitation_probability[i]??0,mm=H.precipitation[i]??0;return `<div class="h"><span class="t">${i==start?'지금':(+H.time[i].slice(11,13))+'시'}</span>${icon(H.weather_code[i],!H.is_day[i])}<span class="tp">${r0(H.temperature_2m[i])}°</span><span class="pb"><i style="height:${p}%"></i></span><span class="pp">${p}%</span><span class="mm">${mm>0?mm.toFixed(1)+'mm':''}</span></div>`}).join('')}</div></div>`;
   const lo=Math.min(...dy.temperature_2m_min),hi=Math.max(...dy.temperature_2m_max),sp=Math.max(1,hi-lo);
   const week=`<div class="card"><h2>주간 날씨 <span>7일</span></h2>${dy.time.map((t,i)=>{const[l,md]=dlabel(t,i),mn=dy.temperature_2m_min[i],mx=dy.temperature_2m_max[i],pr=dy.precipitation_probability_max[i],sm=dy.precipitation_sum[i];return `<div class="day"><span class="d"><b>${l}</b><small>${md}</small></span>${icon(dy.weather_code[i])}<span class="rp">${pr==null?'':pr+'%'}<small>${sm>0?sm.toFixed(1)+'mm':WC[dy.weather_code[i]]||''}</small></span><span class="rng"><i style="left:${(mn-lo)/sp*100}%;width:${Math.max(4,(mx-mn)/sp*100)}%"></i></span><span class="lo">${r0(mn)}°</span><span class="hi">${r0(mx)}°</span></div>`}).join('')}</div>`;
-  $('body').innerHTML=dust+hours+week+af+
-   `<p class="note" style="text-align:center">날씨·대기질 데이터: <a href="https://open-meteo.com/" style="color:inherit">Open-Meteo</a> · 10분마다 새로 받아와요 · 마지막 갱신 ${new Date(cache[c.lat+','+c.lon].t).toLocaleTimeString('ko-KR',{hour:'2-digit',minute:'2-digit'})}</p>`;
+  const ago=Math.round((Date.now()-d.t)/60e3),when=new Date(d.t).toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit'});
+  const offBox=d.off?`<div class="card off"><b>오프라인 상태예요</b><br>${when}에 받아 둔 예보를 보여드려요${ago>=1440?' (하루 이상 지난 정보예요)':''}. 인터넷에 연결되면 자동으로 새로 받아와요.</div>`:'';
+  $('body').innerHTML=offBox+dust+hours+week+af+
+   `<p class="note" style="text-align:center">날씨·대기질 데이터: <a href="https://open-meteo.com/" style="color:inherit">Open-Meteo</a> · 10분마다 새로 받아와요 · 마지막 갱신 ${when}</p>`;
 }
 
 
@@ -245,6 +263,12 @@ $('res').addEventListener('click',e=>{
   cur=id;save();closeSheet();show();
 });
 show();
+// 저장된 다른 도시도 미리 받아 두기 (오프라인 대비)
+async function prefetch(){if(!navigator.onLine)return;for(const c of all()){try{await getData(c)}catch(e){}}}
+setTimeout(prefetch,3000);
+addEventListener('online',()=>{for(const k in cache)delete cache[k];show();setTimeout(prefetch,3000)});
+addEventListener('offline',show);
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 setInterval(()=>{if(document.visibilityState=='visible'){const c=all().find(x=>x.id==cur);if(c){delete cache[c.lat+','+c.lon];show()}}},30*60e3);
 }
 </script>
